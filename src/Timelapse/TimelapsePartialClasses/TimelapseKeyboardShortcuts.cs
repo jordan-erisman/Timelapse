@@ -259,6 +259,11 @@ namespace Timelapse
 
             // Now test for particular shortcut keys and take the appropriate action as needed
             int keyRepeatCount = State.GetKeyRepeatCount(currentKey);
+            if (RangeMarking_TryHandleKey(currentKey, keyRepeatCount))
+            {
+                currentKey.Handled = true;
+                return;
+            }
             switch (currentKey.Key)
             {
                 case Key.F:
