@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Forms;
@@ -18,6 +19,15 @@ namespace Timelapse
     {
         // Set to true when arrow-key navigation is in auto-repeat; cleared on KeyUp after running deferred side-effects.
         private bool _keyNavSkipSideEffects;
+
+        // Held arrow-key navigation is paced by the render loop instead of by the keyboard's repeat rate.
+        private static readonly TimeSpan HeldKeyMaximumWaitForDecode = TimeSpan.FromMilliseconds(250);
+        private readonly Stopwatch _heldKeyClock = new();
+        private Key _heldKey;
+        private DirectionEnum _heldKeyDirection;
+        private double _heldKeyImagesOwed;
+        private TimeSpan _heldKeyLastFrame;
+        private TimeSpan _heldKeyLastShown;
 
         #region Callbacks - PreviewKeyDown and PreviewKeyUp
         // If its an arrow key and the textbox doesn't have the focus,
@@ -57,8 +67,71 @@ namespace Timelapse
 
             // If arrow-key auto-repeat was in progress, run the side-effects that were deferred during repeat
             // and re-enable both prefetch directions now that navigation has stopped.
+            HeldKeyNavigation_Stop();
+        }
+        #endregion
+
+        #region Arrow key navigation, including paced navigation while the key is held
+        // Show the next / previous file, or the start of the next / previous episode if shift is down.
+        private void ArrowKeyNavigate(DirectionEnum direction, bool isHeld)
+        {
+            int increment = 1;
+            if (IsCondition.IsKeyShiftDown())
+            {
+                if (DataHandler.ImageCache.Current == null)
+                {
+                    // Shouldn't happen
+                    TracePrint.NullException(nameof(DataHandler.ImageCache.Current));
+                    return;
+                }
+                long currentFileID = DataHandler.ImageCache.Current.ID;
+                if (Episodes.Episodes.GetIncrementToNextEpisode(DataHandler.FileDatabase.FileTable, DataHandler.FileDatabase.GetFileOrNextFileIndex(currentFileID), direction, out increment)
+                    && Episodes.Episodes.ShowEpisodes == false)
+                {
+                    // turn on Episode display if its not already on
+                    EpisodeShowHide(true);
+                }
+            }
+
+            // Autocomplete and glow updates are skipped while the key is held; they run once when it is released.
+            _keyNavSkipSideEffects = isHeld;
+            // While held, prefetch only in the direction of travel, and deeper the faster the user is going.
+            // On a single press both directions are enabled since we can't predict which way the user will go next.
+            DataHandler.ImageCache.PrefetchForwardEnabled = !isHeld || direction == DirectionEnum.Next;
+            DataHandler.ImageCache.PrefetchBackwardEnabled = !isHeld || direction == DirectionEnum.Previous;
+            DataHandler.ImageCache.PrefetchDepthWhenNavigating = Math.Clamp((int)Math.Ceiling(State.HeldKeyImagesPerSecond / 10.0),
+                Constant.ImageValues.BitmapPrefetchDepthWhenNavigatingMinimum, Constant.ImageValues.BitmapPrefetchDepthWhenNavigatingMaximum);
+            TryFileShowWithoutSliderCallback(direction, increment);
+        }
+
+        private void HeldKeyNavigation_Start(Key key, DirectionEnum direction)
+        {
+            if (_heldKeyClock.IsRunning && _heldKey == key)
+            {
+                return;
+            }
+            HeldKeyNavigation_Stop();
+            _heldKey = key;
+            _heldKeyDirection = direction;
+            _heldKeyImagesOwed = 1; // the user is already holding, so show the next image on the first frame
+            _heldKeyLastFrame = TimeSpan.Zero;
+            _heldKeyLastShown = TimeSpan.Zero;
+            _heldKeyClock.Restart();
+            CompositionTarget.Rendering += HeldKeyNavigation_Frame;
+        }
+
+        // Safe to call when held-key navigation isn't running.
+        private void HeldKeyNavigation_Stop()
+        {
+            if (_heldKeyClock.IsRunning)
+            {
+                _heldKeyClock.Reset();
+                CompositionTarget.Rendering -= HeldKeyNavigation_Frame;
+            }
             if (_keyNavSkipSideEffects)
             {
+                // Run the side-effects that were deferred while the key was held,
+                // and re-enable both prefetch directions now that navigation has stopped.
                 _keyNavSkipSideEffects = false;
                 if (DataHandler?.ImageCache != null)
                 {
@@ -68,6 +141,45 @@ namespace Timelapse
                 DataEntryControls.AutocompletionUpdateWithCurrentRowValues();
                 CopyPreviousValuesSetEnableStatePreviewsAndGlowsAsNeeded();
             }
+        }
+
+        // Invoked once per rendered frame while an arrow key is held. Shows at most one image per frame,
+        // paced so that the average rate is State.HeldKeyImagesPerSecond.
+        private void HeldKeyNavigation_Frame(object sender, EventArgs e)
+        {
+            // Check the key itself rather than rely on KeyUp, which never arrives if the window loses focus while the key is down.
+            if (!Keyboard.IsKeyDown(_heldKey) || IsDuplicatingInOverview || DataHandler?.ImageCache == null)
+            {
+                HeldKeyNavigation_Stop();
+                return;
+            }
+
+            TimeSpan now = _heldKeyClock.Elapsed;
+            _heldKeyImagesOwed += (now - _heldKeyLastFrame).TotalSeconds * State.HeldKeyImagesPerSecond;
+            _heldKeyLastFrame = now;
+            if (_heldKeyImagesOwed < 1)
+            {
+                return;
+            }
+
+            // If the next image is still decoding, wait for it rather than block the UI thread,
+            // but never wait so long that navigation appears stuck.
+            if (!IsCondition.IsKeyShiftDown() && !MarkableCanvas.IsThumbnailGridVirtualizedVisible && now - _heldKeyLastShown < HeldKeyMaximumWaitForDecode)
+            {
+                int nextRow = DataHandler.ImageCache.CurrentRow + (_heldKeyDirection == DirectionEnum.Next ? 1 : -1);
+                if (DataHandler.FileDatabase.IsFileRowInRange(nextRow)
+                    && !DataHandler.FileDatabase.FileTable[nextRow].IsVideo
+                    && !DataHandler.ImageCache.IsBitmapCached(nextRow))
+                {
+                    _heldKeyImagesOwed = 1;
+                    return;
+                }
+            }
+
+            // Carry over at most one owed image so that a slow frame is followed by a catch-up, not a burst.
+            _heldKeyImagesOwed = Math.Min(_heldKeyImagesOwed - 1, 1);
+            _heldKeyLastShown = now;
+            ArrowKeyNavigate(_heldKeyDirection, true);
         }
         #endregion
 
@@ -281,50 +393,16 @@ namespace Timelapse
                     var direction = currentKey.Key is Key.Right or Key.PageDown
                         ? DirectionEnum.Next
                         : DirectionEnum.Previous;
-
-                    // Initially, assume that we are just going to the next/previous file.
-                    int increment = 1;
-
-                    // If the shift key is down, modify the increment so it goes to the beginning of the next episode.
-                    if (IsCondition.IsKeyShiftDown())
+                    if (keyRepeatCount == 0)
                     {
-                        if (DataHandler.ImageCache.Current == null)
-                        {
-                            // Shouldn't happen
-                            TracePrint.NullException(nameof(DataHandler.ImageCache.Current));
-                            return;
-                        }
-                        long currentFileID = DataHandler.ImageCache.Current.ID;
-                        bool result = Episodes.Episodes.GetIncrementToNextEpisode(DataHandler.FileDatabase.FileTable, DataHandler.FileDatabase.GetFileOrNextFileIndex(currentFileID), direction, out increment);
-                        if (result)
-                        {
-                            if (Episodes.Episodes.ShowEpisodes == false)
-                            {
-                                // turn on Episode display if its not already on
-                                EpisodeShowHide(true);
-                            }
-                            // At this point, the episodes should be showing and the increment amount should be reset (see the out parameter above)
-                        }
+                        HeldKeyNavigation_Stop();
+                        ArrowKeyNavigate(direction, false);
                     }
-
-                    // Now show the file at the indicated increment / diretion
-                    // Bypass the throttle if the next bitmap is already cached — the display will be instant
-                    // and there is no I/O risk. Falls back to the normal throttle on a cache miss.
-                    int tentativeRow = DataHandler.ImageCache.CurrentRow + (direction == DirectionEnum.Next ? increment : -increment);
-                    bool nextBitmapCached = currentKey.IsRepeat && DataHandler?.ImageCache?.IsBitmapCached(tentativeRow) == true;
-                    if (currentKey.IsRepeat == false || nextBitmapCached || keyRepeatCount % State.Throttles.RepeatedKeyAcceptanceInterval == 0)
+                    else
                     {
-                        // Skip autocomplete and glow updates during auto-repeat; they are deferred to KeyUp.
-                        _keyNavSkipSideEffects = keyRepeatCount > 0;
-                        // During repeat, suppress the opposite-direction prefetch — it wastes background I/O
-                        // on images the user is moving away from. On a single press both are enabled
-                        // since we can't predict which way the user will go next.
-                        if (DataHandler?.ImageCache != null)
-                        {
-                            DataHandler.ImageCache.PrefetchForwardEnabled = !_keyNavSkipSideEffects || direction == DirectionEnum.Next;
-                            DataHandler.ImageCache.PrefetchBackwardEnabled = !_keyNavSkipSideEffects || direction == DirectionEnum.Previous;
-                        }
-                        TryFileShowWithoutSliderCallback(direction, increment);
+                        // The key is being held. Its repeat events only start the paced navigation,
+                        // which then runs at the user's chosen speed until the key is released.
+                        HeldKeyNavigation_Start(currentKey.Key, direction);
                     }
                     break;
 

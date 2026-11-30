@@ -145,6 +145,9 @@ namespace Timelapse
             // Recall user's state from prior sessions
             State = new();
             State.ReadSettingsFromRegistry();
+            HeldKeySpeedSlider.Maximum = ThrottleValues.HeldKeyImagesPerSecondMaximum;
+            HeldKeySpeedSlider.Value = State.HeldKeyImagesPerSecond;
+            HeldKeySpeedSlider.Minimum = ThrottleValues.HeldKeyImagesPerSecondMinimum; // set last: raising it first would coerce Value and overwrite the saved speed
             Episodes.Episodes.TimeThreshold = State.EpisodeTimeThreshold; // so we don't have to pass it as a parameter
             MarkableCanvas.SetBookmark(State.BookmarkScale, State.BookmarkTranslation);
 

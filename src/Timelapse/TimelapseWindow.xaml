@@ -1173,6 +1173,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Border Name="AutoToolTipSliderBorder" BorderThickness="2"  Margin="0,0,0,0" />
 
@@ -1188,6 +1189,14 @@
                                             GotFocus="FileNavigatorSlider_GotFocus"
                                             LostFocus="FileNavigatorSlider_LostFocus"/>
                 <controls:FilePlayer x:Name="FilePlayer" Grid.Row="0" Grid.Column="1" FilePlayerChange="FilePlayer_FilePlayerChange" Visibility="Collapsed"/>
+                <!-- Not focusable, so that using it never takes the arrow keys away from file navigation -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,6,0"
+                            ToolTip="Maximum speed when holding down an arrow key to move through files">
+                    <Slider Name="HeldKeySpeedSlider" Width="160" VerticalAlignment="Center" Focusable="False"
+                            SmallChange="0.5" LargeChange="5" TickFrequency="0.5" IsSnapToTickEnabled="True"
+                            ValueChanged="HeldKeySpeedSlider_ValueChanged"/>
+                    <TextBlock Name="HeldKeySpeedText" Width="50" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                </StackPanel>
             </Grid>
             <!--#endregion-->
 

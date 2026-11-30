@@ -65,6 +65,13 @@ namespace Timelapse
             }
         }
 
+        // The user changed the maximum speed for held arrow-key navigation. It takes effect immediately, even mid-hold.
+        private void HeldKeySpeedSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> args)
+        {
+            HeldKeySpeedText.Text = $"{args.NewValue:0.#} / sec";
+            State.HeldKeyImagesPerSecond = args.NewValue;
+        }
+
         // Got Focus: Create a semi-transparent visible blue border around the slider when it has the focus. Its semi-transparent to mute it somewhat...
         private void FileNavigatorSlider_GotFocus(object sender, RoutedEventArgs e)
         {

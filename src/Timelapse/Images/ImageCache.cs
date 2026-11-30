@@ -29,6 +29,9 @@ namespace Timelapse.Images
         public bool PrefetchForwardEnabled { get; set; } = true;
         public bool PrefetchBackwardEnabled { get; set; } = true;
 
+        // How many images to decode ahead when only one prefetch direction is enabled.
+        public int PrefetchDepthWhenNavigating { get; set; } = ImageValues.BitmapPrefetchDepthWhenNavigatingMinimum;
+
         #endregion
 
         #region Private Variables
@@ -200,7 +203,7 @@ namespace Timelapse.Images
         }
 
         // Returns true if the bitmap for the given row is already in the LRU cache.
-        // Used by the keyboard handler to bypass the repeat throttle when the next image is ready immediately.
+        // Used by held-key navigation to wait for a decode in progress instead of blocking the UI thread on it.
         public bool IsBitmapCached(int row)
         {
             if (Database.IsFileRowInRange(row) == false)
@@ -398,13 +401,19 @@ namespace Timelapse.Images
                 // During rapid forward navigation the backward prefetch is suppressed (wasted I/O),
                 // and during rapid backward navigation the forward prefetch is suppressed.
                 // Both are re-enabled when navigation stops.
-                if (PrefetchForwardEnabled)
+                // When only one direction is enabled the user is moving steadily that way, so decode several
+                // images ahead in parallel: a single decode at a time cannot keep up with the key repeat rate.
+                int depth = PrefetchForwardEnabled != PrefetchBackwardEnabled ? PrefetchDepthWhenNavigating : 1;
+                for (int offset = 1; offset <= depth; offset++)
                 {
-                    TryInitiateBitmapPrefetch(CurrentRow + 1);  // Forward
-                }
-                if (PrefetchBackwardEnabled)
-                {
-                    TryInitiateBitmapPrefetch(CurrentRow - 1);  // Backward
+                    if (PrefetchForwardEnabled)
+                    {
+                        TryInitiateBitmapPrefetch(CurrentRow + offset);  // Forward
+                    }
+                    if (PrefetchBackwardEnabled)
+                    {
+                        TryInitiateBitmapPrefetch(CurrentRow - offset);  // Backward
+                    }
                 }
                 return true;
             }

@@ -524,6 +524,11 @@ namespace Timelapse.Constant
     {
         public const int BitmapCacheSize = 9;
 
+        // How many images to decode ahead, in parallel, while navigating in one direction (held arrow key, file player).
+        // The depth grows with the held-key speed. The maximum must stay below BitmapCacheSize so that prefetched images don't evict each other.
+        public const int BitmapPrefetchDepthWhenNavigatingMinimum = 3;
+        public const int BitmapPrefetchDepthWhenNavigatingMaximum = 6;
+
         // The default threshold where the ratio of pixels below a given darkness in an image is used to determine whether the image is classified as 'dark'
         public const double DarkPixelRatioThresholdDefault = 0.9;
         public const int DarkPixelSampleStrideDefault = 20;
@@ -692,6 +697,7 @@ namespace Timelapse.Constant
         // File Player play speeds (slow and fast)
         public const string FilePlayerSlowValue = "FilePlayerSlowValue";
         public const string FilePlayerFastValue = "FilePlayerFastValue";
+        public const string HeldKeyImagesPerSecond = "HeldKeyImagesPerSecond";
 
         // Rendering image speed
         public const string DesiredImageRendersPerSecond = "DesiredImageRendersPerSecond";
@@ -786,6 +792,11 @@ namespace Timelapse.Constant
         public const double DesiredMaximumImageRendersPerSecondDefault = 7.0;   // Default render rate - could exhibit stalls on poor machines
         public const double DesiredMaximumImageRendersPerSecondUpperBound = 15.0;    // Somewhat riskier render rate that I know works on high end machines without stuttering
         public const int MaximumRenderAttempts = 10;
+
+        // Images per second shown while an arrow key is held down. The user sets this with the slider beside the file navigator.
+        public const double HeldKeyImagesPerSecondMinimum = 1.0;
+        public const double HeldKeyImagesPerSecondDefault = 30.0;
+        public const double HeldKeyImagesPerSecondMaximum = 60.0;
 
         public static readonly TimeSpan PollIntervalForVideoLoad = TimeSpan.FromMilliseconds(1.0);
         public static readonly TimeSpan ProgressBarSleepInterval = TimeSpan.FromMilliseconds(10.0);

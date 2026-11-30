@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Windows;
 using Timelapse.Constant;
 
 namespace Timelapse.Util
@@ -13,7 +12,6 @@ namespace Timelapse.Util
         // The current setting for images rendered per second. Default is set to the maximum.
         public double DesiredImageRendersPerSecond { get; private set; }
         public TimeSpan DesiredIntervalBetweenRenders { get; private set; }
-        public int RepeatedKeyAcceptanceInterval { get; private set; }
         #endregion
 
         #region Constructors
@@ -54,7 +52,6 @@ namespace Timelapse.Util
 
             DesiredImageRendersPerSecond = rendersPerSecond;
             DesiredIntervalBetweenRenders = TimeSpan.FromSeconds(1.0 / rendersPerSecond);
-            RepeatedKeyAcceptanceInterval = (int)((SystemParameters.KeyboardSpeed + 0.5 * rendersPerSecond) / rendersPerSecond);
         }
 
         #endregion

@@ -32,6 +32,7 @@ namespace Timelapse.State
         public DeleteFolderManagementEnum DeleteFolderManagement { get; set; }
         public double FilePlayerSlowValue { get; set; }
         public double FilePlayerFastValue { get; set; }
+        public double HeldKeyImagesPerSecond { get; set; } = ThrottleValues.HeldKeyImagesPerSecondDefault;
         public bool MagnifyingGlassOffsetLensEnabled { get; set; }
         public double MagnifyingGlassZoomFactor { get; set; }
         public bool ImageMetadataAskOnLoad { get; set; }
@@ -112,6 +113,8 @@ namespace Timelapse.State
             EpisodeMaxRangeToSearch = registryKey.GetInteger(WindowRegistryKeys.EpisodeMaxRangeToSearch, EpisodeDefaults.DefaultRangeToSearch);
             FilePlayerSlowValue = registryKey.GetDouble(WindowRegistryKeys.FilePlayerSlowValue, FilePlayerValues.PlaySlowDefault.TotalSeconds);
             FilePlayerFastValue = registryKey.GetDouble(WindowRegistryKeys.FilePlayerFastValue, FilePlayerValues.PlayFastDefault.TotalSeconds);
+            HeldKeyImagesPerSecond = Math.Clamp(registryKey.GetDouble(WindowRegistryKeys.HeldKeyImagesPerSecond, ThrottleValues.HeldKeyImagesPerSecondDefault),
+                ThrottleValues.HeldKeyImagesPerSecondMinimum, ThrottleValues.HeldKeyImagesPerSecondMaximum);
             MagnifyingGlassOffsetLensEnabled = registryKey.GetBoolean(WindowRegistryKeys.MagnifyingGlassOffsetLensEnabled, true);
             MagnifyingGlassZoomFactor = registryKey.GetDouble(WindowRegistryKeys.MagnifyingGlassZoomFactor, MarkableCanvas.MagnifyingGlassDefaultZoom);
             ImageMetadataAskOnLoad = registryKey.GetBoolean(WindowRegistryKeys.ImageMetadataAskOnLoad, false);
@@ -217,6 +220,7 @@ namespace Timelapse.State
             registryKey.Write(WindowRegistryKeys.EpisodeMaxRangeToSearch, EpisodeMaxRangeToSearch);
             registryKey.Write(WindowRegistryKeys.FilePlayerSlowValue, FilePlayerSlowValue);
             registryKey.Write(WindowRegistryKeys.FilePlayerFastValue, FilePlayerFastValue);
+            registryKey.Write(WindowRegistryKeys.HeldKeyImagesPerSecond, HeldKeyImagesPerSecond);
             registryKey.Write(WindowRegistryKeys.DesiredImageRendersPerSecond, Throttles.DesiredImageRendersPerSecond);
             registryKey.Write(WindowRegistryKeys.MagnifyingGlassOffsetLensEnabled, MagnifyingGlassOffsetLensEnabled);
             registryKey.Write(WindowRegistryKeys.MagnifyingGlassZoomFactor, MagnifyingGlassZoomFactor);
